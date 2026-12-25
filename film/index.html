@@ -1649,7 +1649,9 @@ function tick(now) {
   const tt = fmt(T); if (tick.tt !== tt) { tick.tt = tt; $('#time').innerHTML = `${tt} <span>/ ${fmt(TOTAL)}</span>`; }
   if (tick.cs !== s) { tick.cs = s; $('#chapname').innerHTML = s.chap ? `<b>${s.chap.no}</b>${bi(s.chap.name)}` : bi(s.name || { zh: '', en: '' }); if (started && HASH[s.id] && location.hash.slice(1) !== HASH[s.id]) { try { history.replaceState(null, '', '#' + HASH[s.id]); } catch (er) { } } }
   // adaptive resolution
-  if (playing) { fpsAcc += dt; fpsN++; if (fpsN >= 90) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; const lo = LOWP ? .5 : .6, hi = LOWP ? .85 : 1; if (fps < 38 && DPRK > lo) { DPRK = Math.max(lo, DPRK - .15); layout(); } else if (fps > 57 && DPRK < hi) { DPRK = Math.min(hi, DPRK + .1); layout(); } } }
+  if (playing) { fpsAcc += dt; fpsN++; if (fpsN >= 90 || fpsAcc >= 1.4) { const fps = fpsN / fpsAcc; fpsAcc = 0; fpsN = 0; const slow = fps < 24, lo = slow ? .42 : LOWP ? .5 : .6, hi = tick.weak ? .7 : LOWP ? .85 : 1;
+    if (slow && !tick.weak) { tick.weak = true; for (const rt of [composer.renderTarget1, composer.renderTarget2]) { rt.samples = 0; rt.dispose(); } }
+    if (fps < 38 && DPRK > lo) { DPRK = Math.max(lo, DPRK - (slow ? .4 : .15)); layout(); } else if (fps > 57 && DPRK < hi) { DPRK = Math.min(hi, DPRK + .1); layout(); } } }
   requestAnimationFrame(tick);
 }
 function boot() {
