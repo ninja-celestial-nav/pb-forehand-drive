@@ -269,6 +269,7 @@ body:not(.started) #caps,body:not(.started) #labels,body:not(.started) #cards{op
 #kseq{position:absolute;left:max(3vw,18px);top:84px;width:272px;height:214px;opacity:0;pointer-events:none;z-index:3;filter:drop-shadow(0 8px 24px rgba(0,0,0,.55))}
 .port #kseq{width:212px;height:178px;top:66px;left:12px}
 #book{white-space:nowrap;flex:none}@media(max-width:430px){#top{gap:0}#book{padding:6px 10px;font-size:12.5px}}.port .lb.col:not(.pc) .sm{display:none}.port .lb.col:not(.pc) .bn{font-size:13px}
+#poster .xsw{display:inline-block;margin-top:12px;font-size:14px;color:#D9D2C3;min-height:0}
 </style>
 </head>
 <body>
@@ -1356,12 +1357,13 @@ function audioSchedule(t, rate) { // called each frame while playing
   if (t1 <= AU.last) return;
   const when = ft => now + Math.max(0, (ft - t) / rate);
   for (const f of SFX) if (f.t >= AU.last && f.t < t1) { try { SND[f.type](when(f.t), f.g, f.p); } catch (e) { } }
-  try { musicAt(AU.last, t1, when); } catch (e) { }
+  try { (XM ? XM.music : musicAt)(AU.last, t1, when); } catch (e) { }
   AU.last = t1;
   if (AU.nodes.length > 900) AU.nodes.splice(0, 400);
 }
 
 // ================================================================ frame
+let XM = null; // holiday layer, set just before boot
 const dust = (() => {
   const N = 420, g = new THREE.BufferGeometry(), p = new Float32Array(N * 3), base = [];
   for (let i = 0; i < N; i++) base.push([(rnd() - .5) * 60, rnd() * 26, (rnd() - .5) * 80, rnd() * TAU]);
@@ -1509,7 +1511,7 @@ function renderAt(t, wall) {
   { // translucent ghosts back-to-front, each after its own depth pre-pass
     const cp = camera.position, gv = []; for (const k in ghosts) { const g = ghosts[k]; if (g.g.visible && g.P) gv.push([g, cp.distanceToSquared(g.P.chest || g.g.position)]); }
     gv.sort((a, b) => b[1] - a[1]); gv.forEach(([g], i) => g.order(10 + 2 * i));
-    towers.cull(camera);
+    towers.cull(camera); if (XM) XM.upd(t, s, wall);
   }
   composer.render(); drawMini(); drawKseq();
 }
@@ -1946,6 +1948,7 @@ function drawKseq() {
   g.textAlign = 'left'; g.font = `700 ${fs - 1}px system-ui`; let lx = 10; const ly = y1 + (sm2 ? 24 : 27);
   for (const k of ks) { g.fillStyle = KCOL[k]; g.fillRect(lx, ly - 7, 8, 3); g.fillText(TL(KNAME[k]), lx + 11, ly - 2); lx += g.measureText(TL(KNAME[k])).width + (sm2 ? 18 : 22); }
   if (KSEQ.A) { const A = KSEQ.A, x = Math.round(Math.abs(A.sh - A.hip)); g.textAlign = 'left'; g.fillStyle = 'rgba(244,240,231,.92)'; g.font = `700 ${fs - .5}px system-ui`; g.fillText(LANG === 'en' ? `Hips ${Math.round(A.hip)}°  Shoulders ${Math.round(A.sh)}°  Separation ${x}°` : `髖 ${Math.round(A.hip)}°　肩 ${Math.round(A.sh)}°　扭轉差 ${x}°`, 10, ly + (sm2 ? 15 : 17)); }
+  if (XM) XM.mini(g, W, H, sm2);
   if (KSEQ.verdict) { g.textAlign = 'left'; g.fillStyle = KSEQ.ok ? '#C8F03C' : '#E8806A'; g.font = `700 ${fs - .5}px system-ui`; g.fillText(TL(KSEQ.verdict), 10, ly + (sm2 ? 30 : 34)); }
 }
 
@@ -2593,6 +2596,128 @@ const LOGO = '<svg viewBox="0 0 88 88" aria-hidden="true"><path fill="#C8F03C" d
 // slow-motion toggle
 $('#slow').onclick = () => { RATE = RATE === 1 ? .5 : 1; $('#slow').classList.toggle('on', RATE !== 1); audioStop(); AU.last = T; toast(RATE === 1 ? (LANG === 'en' ? 'Normal speed' : '恢復正常速度') : (LANG === 'en' ? 'Slow motion 0.5×' : '慢動作 0.5×')); };
 
+
+// ================================================================ CHRISTMAS LAYER
+// On by itself for the whole of December (viewer's own date), gone in January. ?xmas=1 / ?xmas=0 force it either way.
+// It only adds: snow, lit trees, net lights, antlers and a carol score. Lessons, captions and timing are untouched.
+const XQ = qs.get('xmas'), XDEC = new Date().getMonth() === 11, XMAS = XQ === '1' || (XQ !== '0' && XDEC);
+const xmasLink = on => { const p = new URLSearchParams(location.search); p.set('xmas', on ? '1' : '0'); p.set('lang', LANG); return '?' + p + location.hash; };
+if (XMAS || XDEC) { const a = el('a', 'lnk xsw', bi(XMAS ? { zh: '看一般版（沒有聖誕裝飾）', en: 'Watch the regular version' } : { zh: '看聖誕特別版', en: 'Watch the Christmas edition' })); a.href = '#'; a.onclick = e => { e.preventDefault(); e.stopPropagation(); location.href = xmasLink(!XMAS); }; $('#poster .hint').after(a); }
+XM = !XMAS ? null : (() => {
+  const hh = n => { const x = Math.sin(n * 91.7 + 1.3) * 43758.5453; return x - Math.floor(x); };
+  document.body.classList.add('xmas');
+  // ---------- words: only the frame of the film says it is a holiday edition
+  { const bits = $('#poster .k').querySelectorAll('[data-l]'); if (bits[0]) bits[0].textContent += ' · 聖誕特別版'; if (bits[1]) bits[1].textContent += ' · Christmas edition';
+    const pro = SC.find(s => s.id === 'prologue'), c0 = pro.caps[0][2]; pro.caps[0][2] = { zh: c0.zh + ' · 聖誕特別版', en: c0.en + ' · Christmas edition' };
+    const end = SC.find(s => s.id === 'end').huds.endc.html; end.zh = end.zh.replace('身體先動，手最後。</p>', '身體先動，手最後。佳節快樂！</p>'); end.en = end.en.replace('Body first, hand last.</p>', 'Body first, hand last. Happy holidays!</p>'); }
+  // ---------- trees: four tiers of lights, one per link of the chain
+  const G = new THREE.Group(); scene.add(G);
+  const PT = [[.12, 0], [.12, .1], [1, .1], [.5, .38], [.8, .36], [.37, .62], [.6, .6], [.2, .83], [.38, .81], [.001, 1]], PN = PT.length - 1;
+  const treeTex = em => canvasTex(1024, 1024, (g, w, h) => {
+    const Y = i => h - i / PN * h; g.fillStyle = em ? '#000' : '#0c3a28'; g.fillRect(0, 0, w, h);
+    if (!em) { g.fillStyle = '#4a2e1b'; g.fillRect(0, Y(1), w, h); g.fillStyle = '#071f17'; for (const q of [1, 3, 5, 7]) g.fillRect(0, Y(q + 1), w, h / PN + 1); }
+    [2, 4, 6, 8].forEach((q, k) => { const a = Y(q), b = Y(q + 1), H1 = a - b;
+      if (!em) { g.fillStyle = '#14573a'; g.fillRect(0, b, w, H1 * .74); g.fillStyle = '#e9f0fb'; g.beginPath(); g.moveTo(0, b - 1); for (let x = 0; x <= w; x += 8) g.lineTo(x, b + H1 * (.3 + .13 * Math.sin(x / w * TAU * 9 + k) + .06 * Math.sin(x / w * TAU * 23))); g.lineTo(w, b - 1); g.fill(); }
+      const n = [22, 18, 13, 7][k]; for (let i = 0; i < n; i++) { g.fillStyle = ['#ff5a3c', '#ffc94a', '#ffe9b8', '#8fd8ff'][(i + k) % 4]; g.beginPath(); g.ellipse(((i + .5 + (k % 2) * .5) / n * w) % w, a - H1 * (.2 + .18 * (i % 2)), [7, 9, 12, 20][k], 10, 0, 0, 7); g.fill(); } });
+  }, [1, 1]);
+  const uTier = { value: new THREE.Vector4(1, 1, 1, 1) }, uTw = { value: 0 };
+  const treeG = new THREE.LatheGeometry(PT.map(p => new THREE.Vector2(p[0] * .4, p[1])), 40), treeM = std(0xffffff, { map: treeTex(false), emissive: 0xffffff, emissiveMap: treeTex(true), emissiveIntensity: 1.9, roughness: .95 });
+  treeM.onBeforeCompile = s => { s.uniforms.uTier = uTier; s.uniforms.uTw = uTw;
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vTy;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvTy=position.y;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vTy;uniform vec4 uTier;uniform float uTw;').replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      { float on=vTy<.37?uTier.x:vTy<.61?uTier.y:vTy<.82?uTier.z:uTier.w; float id=floor(vEmissiveMapUv.x*22.)+floor(vTy*9.)*31.; float tw=.72+.28*sin(uTw*2.1+fract(sin(id*12.9898)*43758.5)*6.283); totalEmissiveRadiance*=(.035+on)*tw; }`); };
+  const starG = (() => { const sh = new THREE.Shape(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 + Math.PI / 2, q = i % 2 ? .45 : 1; sh[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); } sh.closePath(); return new THREE.ExtrudeGeometry(sh, { depth: .18, bevelEnabled: true, bevelThickness: .1, bevelSize: .08, bevelSegments: 2 }).translate(0, 0, -.09); })();
+  const starM = std(0xffd257, { emissive: 0xffb52e, emissiveIntensity: 1.4, roughness: .4 });
+  const TR = []; const tree = (x, z, h, star) => { const g = new THREE.Group(); g.position.set(x, 0, z); const m = new THREE.Mesh(treeG, treeM); m.scale.setScalar(h); m.rotation.y = hh(x * 3 + z) * 6; m.receiveShadow = false; g.add(m); if (star) { const s = new THREE.Mesh(starG, starM); s.scale.setScalar(h * .055); s.position.y = h * 1.035; g.add(s); g.userData.star = s; } g.userData.h = h; g.userData.v = 1; G.add(g); TR.push(g); };
+  for (const sx of [-1, 1]) for (let i = 0; i < 5; i++) { const z = -26 + i * 13; tree(sx * (23 + 5 * hh(i + sx * 7)), z + 4 * hh(i * 3 + sx), 9 + 5 * hh(i * 5 + sx * 2)); }
+  for (let i = 0; i < 7; i++) { const x = -24 + i * 8; tree(x + 2 * hh(i), 37 + 6 * hh(i + 4), 10 + 5 * hh(i + 9)); tree(x + 2 * hh(i + 30), -41 - 6 * hh(i + 34), 10 + 5 * hh(i + 39)); }
+  tree(10.5, 33.5, 15, true); tree(-13, -36, 14, true);
+  // snow on the ground around the paper court, falling to dark at the edges
+  floor.material.color.setHex(0x5b6d8c);
+  { const sg = new THREE.SphereGeometry(1, 24, 12), sM = std(0xdbe5f5, { roughness: 1 }); for (let i = 0; i < (LOWP ? 14 : 26); i++) { const m = new THREE.Mesh(sg, sM), s = i % 2 ? 1 : -1; m.position.set(s * (20 + 7 * hh(i + 3)), -.35, -32 + i * 2.6); m.scale.set(2 + 2.4 * hh(i), .7 + .7 * hh(i + 5), 1.6 + 1.8 * hh(i + 9)); m.receiveShadow = true; G.add(m); } }
+  // presents by the net posts and under the big trees
+  const bx = new THREE.BoxGeometry(1, .8, 1), gifts = new THREE.Group(); G.add(gifts);
+  [[13.4, .9, 1.1, .3, 0], [14.4, -.7, .8, .9, 1], [-13.5, -.8, 1.1, -.4, 1], [-14.5, .8, .8, .5, 2], [7.4, 31.6, 1.5, .2, 2], [13.2, 31.0, 1.8, -.3, 0], [9.4, 30.4, 1.1, .7, 1]].forEach(([x, z, s, ry, k]) => { const g = new THREE.Group(), c = [[0xa3311d, 0xf4d58a], [0x1f6a48, 0xf4f0e7], [0xf4f0e7, 0xa3311d]][k]; const a = new THREE.Mesh(bx, std(c[0])); a.castShadow = true; g.add(a); const rM = std(c[1], { roughness: .4 }); for (const q of [[.18, .84, 1.03], [1.03, .84, .18]]) g.add(new THREE.Mesh(new THREE.BoxGeometry(...q), rM)); for (const sd of [-1, 1]) { const b = new THREE.Mesh(SPH, rM); b.position.set(sd * .19, .5, 0); b.scale.set(.2, .13, .11); b.rotation.z = sd * .5; g.add(b); } g.position.set(x, s * .4, z); g.scale.setScalar(s); g.rotation.y = ry; gifts.add(g); });
+  // string lights along the net tape
+  const bulbM = [0xff5a3c, 0xffc94a, 0xffe9b8, 0x8fd8ff].map(c => new THREE.MeshBasicMaterial({ color: glowC(c, 1.5) })), bulbC = bulbM.map(m => m.color.clone());
+  for (let i = 0; i <= 32; i++) { const x = lerp(-10.7, 10.7, i / 32), b = new THREE.Mesh(SPH, bulbM[i % 4]); b.scale.setScalar(.075); b.position.set(x, 2.78 + .14 * Math.pow(x / 10.7, 2) - .11 * Math.abs(Math.sin(i * Math.PI / 4)), -.07); net.add(b); }
+  // antlers
+  { const A = new THREE.Group(), bm = std(0x8e5a30, { roughness: .75 }); M.hg.add(A); const tube = (P3, q) => { const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P3.map(p => V3(...p))), 14, q, 10), bm), e = new THREE.Mesh(SPH, bm); e.position.set(...P3[P3.length - 1]); e.scale.setScalar(q * 1.02); m.castShadow = e.castShadow = true; A.add(m, e); };
+    for (const k of [-1, 1]) { tube([[k * .36, .84, -.05], [k * .56, 1.2, -.08], [k * .74, 1.5, -.04], [k * .72, 1.82, .02]], .08); tube([[k * .58, 1.24, -.08], [k * .86, 1.28, -.02], [k * 1.02, 1.48, .02]], .064); tube([[k * .73, 1.5, -.04], [k * .52, 1.62, 0], [k * .46, 1.78, .02]], .056); } }
+  // falling snow
+  const SN = (() => { const n = LOWP ? 320 : 800, a = new Float32Array(n * 3), b = new Float32Array(n); for (let i = 0; i < n; i++) { a[i * 3] = hh(i); a[i * 3 + 1] = hh(i + 2000); a[i * 3 + 2] = hh(i + 5000); b[i] = hh(i + 9000); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(a, 3)); g.setAttribute('k', new THREE.BufferAttribute(b, 1));
+    const m = new THREE.Points(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, c: { value: V3() }, s: { value: 900 }, o: { value: .7 } }, vertexShader: 'attribute float k;uniform float t,s;uniform vec3 c;varying float a;void main(){vec3 B=vec3(56.,30.,56.);vec3 d=vec3(sin(t*.5+k*40.)*.6+t*.35,-t*(1.1+1.3*k),cos(t*.4+k*30.)*.5);vec3 q=c+(fract(position+(d-c)/B)-.5)*B;vec4 mv=viewMatrix*vec4(q,1.);a=smoothstep(4.,9.,-mv.z);gl_PointSize=clamp((.07+.10*k)*s/-mv.z,1.5,s*.012);gl_Position=projectionMatrix*mv;}', fragmentShader: 'uniform float o;varying float a;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(.86,.91,1.),o*a*smoothstep(.5,.18,d));}' })); m.frustumCulled = false; m.renderOrder = 4; scene.add(m); return m; })();
+  // ---------- per frame
+  const night = C(0x0b1426), tv = V3(), tc = V3(), code = SC.find(s => s.id === 'code'), rules = code.sfx.filter(f => f[1] === 'chime').map(f => f[0]); let lastT = -9;
+  function upd(t, s, wall) {
+    const lt = t - s.t0, w = qs.get('shot') ? t : wall; uTw.value = w;
+    scene.background.lerp(night, .8); scene.fog.color.copy(scene.background);
+    // the lights climb the tree with the stroke: hips, shoulders, arm, paddle. A swing in the wrong order lights it in the wrong order.
+    const u = uTier.value;
+    if (KSEQ.op > .02 && KSEQ.t != null) { const p = kseqOf(KSEQ.v).peaks, f = k => lerp(1, sm(inv(p[k] - .09, p[k] + .01, KSEQ.t)), Math.min(1, KSEQ.op * 1.5)); u.set(f('hip'), f('sh'), f('arm'), f('pad')); }
+    else if (s === code && rules.length >= 4) { const f = i => sm(inv(rules[i], rules[i] + .5, lt)); u.set(f(0), f(1), f(2), f(3)); }
+    else if (s.id === 'prologue' && started) { const f = i => sm(inv(7.0 + i * .45, 7.6 + i * .45, lt)); u.set(f(0), f(1), f(2), f(3)); }
+    else u.set(1, 1, 1, 1);
+    // hold the lights down wherever figures or small print sit in front of the trees
+    u.multiplyScalar(s.id === 'rank' ? .34 : s.id === 'coach' ? .5 : s.id === 'end' ? lerp(1, .14, sm(inv(5.8, 7.6, lt))) : 1);
+    const st = Math.max(.12, u.w); starM.emissiveIntensity = 1.5 * st; bulbM.forEach((m, i) => m.color.copy(bulbC[i]).multiplyScalar(.55 + .45 * Math.sin(w * 2.4 + i * 1.6)));
+    // a tree that would stand between the lens and the lesson steps out of the shot
+    const cut = Math.abs(t - lastT) > .4; lastT = t; const cp = camera.position; tc.copy(camL); const dS = cp.distanceTo(tc);
+    for (const g of TR) { const h = g.userData.h; tv.set(g.position.x, h * .5, g.position.z); const d = cp.distanceTo(tv); tv.project(camera); const near = Math.hypot(cp.x - g.position.x, cp.z - g.position.z) < h * .42 + 4 && cp.y < h * 1.2; const hide = near || (d < Math.max(17, dS * .92) && tv.z < 1 && Math.abs(tv.x) < 1.35) || (s.id === 'rank' && g.position.z > 30 && Math.abs(g.position.x) < 19) || (s.id === 'end' && lt > 6 && tv.x > .3); g.userData.v = cut ? (hide ? 0 : 1) : clamp(g.userData.v + (hide ? -.07 : .05)); g.visible = g.userData.v > .01; g.scale.setScalar(Math.max(.001, sm(g.userData.v))); if (g.userData.star) g.userData.star.lookAt(cp.x, g.userData.star.getWorldPosition(tv).y, cp.z); }
+    gifts.visible = court.visible; const U = SN.material.uniforms; U.t.value = w; U.c.value.copy(cp).lerp(tc, Math.min(1, 20 / Math.max(20, dS))); U.s.value = renderer.domElement.height * 1.15; U.o.value = s.id === 'rank' ? .42 : s.id === 'end' ? lerp(.68, .3, sm(inv(5.8, 7.6, lt))) : .68;
+  }
+  // ---------- score: public-domain carols, arranged here, one per chapter and stretched to end with it
+  const N0 = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 }, mid = n => n === '-' ? 0 : N0[n[0]] + (n[1] === '#' ? 1 : 0) + 12 * (+n[n.length - 1] + 1);
+  const tune = (beats, notes, chords) => { let b = 0; const ev = notes.trim().split(/\s+/).map(x => { const [n, l] = x.split(':'), e = [b, mid(n), +(l || 1)]; b += +(l || 1); return e; }); return { m: beats, ev, len: b, ch: chords.trim().split(/\s+/) }; };
+  const CHD = { C: [36, 60, 64, 67], F: [41, 60, 65, 69], G: [43, 59, 62, 67], D: [38, 62, 66, 69], Dm: [38, 62, 65, 69], Am: [45, 57, 60, 64], CG: [43, 60, 64, 67], Fl: [41, 57, 60, 65], Ae: [40, 57, 60, 64], E: [40, 56, 59, 64] };
+  const SA = 'G4:1.5 A4:.5 G4 E4:3 G4:1.5 A4:.5 G4 E4:3 D5:2 D5 B4:3 C5:2 C5 G4:3', SB = 'A4:2 A4 C5:1.5 B4:.5 A4 G4:1.5 A4:.5 G4 E4:3 A4:2 A4 C5:1.5 B4:.5 A4 G4:1.5 A4:.5 G4 E4:3 D5:2 D5 F5:1.5 D5:.5 B4 C5:3 E5:3 C5 G4 E4 G4:1.5 F4:.5 D4 C4:6';
+  const DA = 'G5:1.5 F5:.5 E5 D5 C5 D5 E5 C5 D5:.5 E5:.5 F5:.5 D5:.5 E5:1.5 D5:.5 C5 B4 C5:2', os = (a, b) => Array(4).fill(`${a}5 ${b}`).join(' ');
+  const bars = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(' '), OS = o => `C${o} B${o - 1}:.5 C${o}:.5 A${o - 1}`, OT = o => `E${o} D${o}:.5 E${o}:.5 C${o}`;
+  const TUNES = {
+    silentA: tune(3, SA, 'C C C C G G C C'), silentB: tune(3, SB, 'F F C C F F C C G G C C C G C C'),
+    deck: tune(4, `${DA} ${DA} D5:1.5 E5:.5 F5 D5 E5:1.5 F5:.5 G5 D5 E5:.5 F#5:.5 G5 A5:.5 B5:.5 C6 B5 A5 G5:2 G5:1.5 F5:.5 E5 D5 C5 D5 E5 C5 A5:.5 A5:.5 A5:.5 A5:.5 G5:1.5 F5:.5 E5 D5 C5:2`, 'C C G C C C G C G C G G C C F C'),
+    jingleV: tune(4, 'G4 E5 D5 C5 G4:3 G4:.5 G4:.5 G4 E5 D5 C5 A4:4 A4 F5 E5 D5 B4:4 G5 G5 F5 D5 E5:4 G4 E5 D5 C5 G4:4 G4 E5 D5 C5 A4:3 A4 A4 F5 E5 D5 G5 G5 G5 G5 A5 G5 F5 D5 C5:4', 'C C C F F G G C C C C F F G G C'),
+    jingleC: tune(4, 'E5 E5 E5:2 E5 E5 E5:2 E5 G5 C5:1.5 D5:.5 E5:4 F5 F5 F5:1.5 F5:.5 F5 E5 E5 E5:.5 E5:.5 G5 G5 F5 D5 C5:4', 'C C C C F C G C'),
+    carol: tune(3, [bars(8, () => OS(5)), bars(8, () => OT(5)), bars(8, i => i % 4 === 3 ? 'E5:3' : OS(5)), bars(8, () => OS(6)), bars(3, () => OS(5)), 'A4:3'].join(' '), 'Am CG Fl Ae Am CG Fl Ae Am CG Fl E Am CG Fl E Am CG Fl E Am CG Fl E Am CG Fl E Am CG Fl E Am CG Fl Am'),
+    tannen: tune(3, 'G4 C5:.75 C5:.25 C5:1.5 D5:.5 E5:.75 E5:.25 E5:1.5 E5:.5 D5:.5 E5:.5 F5 B4 D5 C5 G4 C5:.75 C5:.25 C5:1.5 D5:.5 E5:.75 E5:.25 E5:1.5 E5:.5 D5:.5 E5:.5 F5 B4 D5 C5 -:.5 G5:.5 G5:.5 E5:.5 A5:1.5 G5:.5 G5:.5 F5:.5 F5:1.5 F5:.5 F5:.5 D5:.5 G5:1.5 F5:.5 F5:.5 E5:.5 E5 G4 C5:.75 C5:.25 C5:1.5 D5:.5 E5:.75 E5:.25 E5:1.5 E5:.5 D5:.5 E5:.5 F5 B4 D5 C5', '. C C G C C C G C C Dm G C C C G C'),
+    joy: tune(4, 'C6:2 B5:1.5 A5:.5 G5:3 F5 E5:2 D5:2 C5:3 G5 A5:3 A5 B5:3 B5 C6:3 C6 C6 B5 A5 G5 G5:1.5 F5:.5 E5 C6 C6 B5 A5 G5 G5:1.5 F5:.5 E5 E5 E5 E5 E5 E5:.5 F5:.5 G5:3 F5:.5 E5:.5 D5 D5 D5 D5:.5 E5:.5 F5:3 E5:.5 D5:.5 C5 C6:2 A5 G5:1.5 F5:.5 E5 F5 E5:2 D5:2 C5:4', 'C C G C F G C C C C C C C G G F C G C'),
+    wish: tune(3, 'G4 C5 C5:.5 D5:.5 C5:.5 B4:.5 A4 A4 A4 D5 D5:.5 E5:.5 D5:.5 C5:.5 B4 G4 G4 E5 E5:.5 F5:.5 E5:.5 D5:.5 C5 A4 G4:.5 G4:.5 A4 D5 B4 C5:2 G4 C5 C5 C5 B4:2 B4 C5 B4 A4 G4:2 D5 E5 D5 C5 G5 G4 G4:.5 G4:.5 A4 D5 B4 C5:2', '. C F D G C Am G C C G F G C C G C'),
+  };
+  // [scene, tune, start, end (null = scene end), pickup beats, brightness]
+  const PLAN = [['prologue', 'silentA', 1.0, null, 0, 0], ['rank', 'deck', 0, null, 0, 1], ['step', 'jingleV', 0, null, 0, 1], ['hips', 'carol', 0, null, 0, 1], ['when', 'tannen', 0, null, 1, .8], ['three', 'joy', 0, null, 0, 1], ['brush', 'silentB', 0, null, 0, .7], ['code', 'wish', 0, null, 1, 1], ['coach', 'wish', 0, null, 1, 1], ['end', 'jingleC', 0, 13.2, 0, 1.2]];
+  let EV = null;
+  function compose() {
+    EV = []; const ev = (t, k, ...a) => EV.push({ t, k, a });
+    for (const [id, tn, o, e, pick, br] of PLAN) { const s = SC.find(q => q.id === id), Q = TUNES[tn], t0 = s.t0 + o, b = ((e ?? s.dur) - o) / Q.len;
+      const quiet = id === 'prologue';
+      Q.ev.forEach(([x, n, l]) => { if (n) ev(t0 + x * b, 'mel', n, Math.min(2.4, l * b + .8), br); });
+      const nb = Math.ceil((Q.len - pick) / Q.m - 1e-6), off = pick ? 1 : 0;
+      for (let i = 0; i < nb; i++) { const c = CHD[Q.ch[i + off]] || CHD.C, tb = t0 + (pick + i * Q.m) * b, bl = Math.min(Q.m, Q.len - pick - i * Q.m) * b;
+        ev(tb, 'str', c.slice(1), bl, quiet ? .5 : 1); if (quiet) continue;
+        ev(tb, 'bas', c[0], bl * .9); if (Q.m === 4) ev(tb + 2 * b, 'bas', c[0] + (c[0] < 40 ? 7 : 0), b * 1.4);
+        for (let q = 0; q < Q.m; q++) { if (tb + q * b > s.t0 + (e ?? s.dur) - .05) break; ev(tb + q * b, 'bell', q === 0 ? 1 : .6); if (br >= 1 && b < .62) ev(tb + (q + .5) * b, 'bell', .32); const cn = c[1 + [0, 2, 1, 2][q % 4]]; ev(tb + (q + .5) * b, 'harp', cn, br); }
+        if (br > 1) { ev(tb, 'kick'); ev(tb + 2 * b, 'kick'); } } }
+    EV.sort((a, b) => a.t - b.t);
+  }
+  const PL = {
+    mel(t, n, d, br) { const f = mtof(n), g = gainTo(AU.mus, 1); g.connect(gainTo(AU.rev, .30)); for (const [r, a, k] of [[1, .30, 1], [2, .13, .6], [4.02, .05, .3], [6.9, .018, .15]]) { const e = gainTo(g, 0); env(e, t, .004, a * (.8 + .2 * br), d * k); osc('sine', f * r, t, d * k, e); } },
+    str(t, c, d, v) { const lp = AU.ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 820; const g = gainTo(AU.mus, 0), a = Math.min(.5, d * .3); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(.062 * v, t + a); g.gain.setValueAtTime(.062 * v, t + d - .1); g.gain.linearRampToValueAtTime(0, t + d + .35); lp.connect(g); g.connect(gainTo(AU.rev, .5)); for (const n of c) for (const q of [-6, 6]) osc('sawtooth', mtof(n - 12), t, d + .4, lp).detune.value = q; },
+    bas(t, n, d) { const g = gainTo(AU.mus, 0); env(g, t, .012, .24, Math.min(1.3, d)); osc('triangle', mtof(n), t, Math.min(1.4, d + .1), g); },
+    harp(t, n, br) { const g = gainTo(AU.mus, 0); env(g, t, .004, .055 * br, .5); g.connect(gainTo(AU.rev, .35)); osc('triangle', mtof(n), t, .55, g); },
+    bell(t, v) { const hp = AU.ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 6800; const g = gainTo(AU.mus, 0); env(g, t, .002, .085 * v, .09); hp.connect(g); noiseSrc(t, .12, hp); const g2 = gainTo(AU.mus, 0); env(g2, t, .001, .016 * v, .16); osc('sine', 5230, t, .18, g2); osc('sine', 7340, t, .18, g2); },
+    kick(t) { kick(t, .55); },
+  };
+  function music(t0, t1, when) { if (!EV) compose(); let a = 0, b = EV.length; while (a < b) { const m = (a + b) >> 1; EV[m].t < t0 ? a = m + 1 : b = m; } for (; a < EV.length && EV[a].t < t1; a++) { const e = EV[a]; PL[e.k](when(e.t), ...e.a); } }
+  if (qs.get('shot')) window.__xm = { AU, SFX, SND, music, musicOld: musicAt, total: () => TOTAL, tunes: TUNES };
+  // a small tree in the sequence panel, lit in the colours of the four curves
+  function mini(g, W, H, sm2) {
+    const h = sm2 ? 34 : 46, w = h * .74, x = W - w / 2 - (sm2 ? 8 : 12), y = H - (sm2 ? 7 : 9), u = uTier.value, on = [u.x, u.y, u.z], ks = ['hip', 'sh', 'arm'];
+    g.save(); g.fillStyle = '#4a2e1b'; g.fillRect(x - w * .06, y - h * .1, w * .12, h * .1);
+    for (let i = 0; i < 3; i++) { const b = y - h * (.08 + i * .25), t = b - h * .38, q = w * .5 * (1 - i * .24); g.globalAlpha = 1; g.fillStyle = '#12412c'; g.beginPath(); g.moveTo(x - q, b); g.lineTo(x + q, b); g.lineTo(x, t); g.fill(); g.globalAlpha = on[i]; g.fillStyle = KCOL[ks[i]]; g.beginPath(); g.moveTo(x - q, b); g.lineTo(x + q, b); g.lineTo(x, t); g.fill(); }
+    const sy = y - h * .93, R = h * .13; g.globalAlpha = .25 + .75 * u.w; g.fillStyle = KCOL.pad; g.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? R * .45 : R; g.lineTo(x + Math.cos(a) * q, sy + Math.sin(a) * q); } g.fill(); g.restore();
+  }
+  return { upd, music, mini };
+})();
 
 boot();
 
